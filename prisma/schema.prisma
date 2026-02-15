@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Session {
+  id              String            @id @default(cuid())
+  publicSlug      String            @unique
+  title           String
+  notes           String?
+  status          SessionStatus     @default(CREATED)
+  watchedAddress  String?
+  chainId         Int               @default(1)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  events          SessionEvent[]
+  transactions    Transaction[]
+  walletConns     WalletConnection[]
+  signatures      Signature[]
+  reports         Report[]
+}
+
+enum SessionStatus {
+  CREATED
+  CONNECTED
+  MONITORING
+  PAUSED
+  COMPLETED
+}
+
+model SessionEvent {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  ts          DateTime @default(now())
+  kind        String
+  step        Int      @default(0)
+  payloadJson String?  @db.Text
+  decodedJson String?  @db.Text
+
+  @@index([sessionId, ts])
+}
+
+model Transaction {
+  id                   String     @id @default(cuid())
+  sessionId            String
+  session              Session    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  chainId              Int        @default(1)
+  txHash               String     @unique
+  status               TxStatus   @default(PENDING)
+  from                 String
+  to                   String?
+  value                String     @default("0")
+  input                String?    @db.Text
+  nonce                Int?
+  gasLimit             String?
+  gasPrice             String?
+  maxFeePerGas         String?
+  maxPriorityFeePerGas String?
+  blockNumber          Int?
+  minedAt              DateTime?
+  confirmations        Int        @default(0)
+  rawJson              String?    @db.Text
+  decodedJson          String?    @db.Text
+  logEvents            LogEvent[]
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  @@index([sessionId, createdAt])
+  @@index([from])
+  @@index([to])
+}
+
+enum TxStatus {
+  PENDING
+  MINED
+  CONFIRMED
+  FAILED
+}
+
+model LogEvent {
+  id          String  @id @default(cuid())
+  txId        String
+  transaction Transaction @relation(fields: [txId], references: [id], onDelete: Cascade)
+  address     String
+  topic0      String?
+  topicsJson  String? @db.Text
+  data        String? @db.Text
+  decodedJson String? @db.Text
+
+  @@index([txId])
+  @@index([topic0])
+}
+
+model WalletConnection {
+  id             String    @id @default(cuid())
+  sessionId      String
+  session        Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  walletAddress  String
+  chainId        Int       @default(1)
+  wcMetaJson     String?   @db.Text
+  connectedAt    DateTime  @default(now())
+  disconnectedAt DateTime?
+}
+
+model Signature {
+  id            String   @id @default(cuid())
+  sessionId     String
+  session       Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  walletAddress String
+  type          SigType
+  messageJson   String   @db.Text
+  signature     String   @db.Text
+  createdAt     DateTime @default(now())
+}
+
+enum SigType {
+  SIWE
+  ATTESTATION
+}
+
+model SpenderLabel {
+  id        String   @id @default(cuid())
+  chainId   Int      @default(1)
+  address   String
+  label     String
+  category  String?
+  createdAt DateTime @default(now())
+
+  @@unique([chainId, address])
+}
+
+model Report {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  reportJson String   @db.Text
+  reportHash String
+  createdAt  DateTime @default(now())
+}
